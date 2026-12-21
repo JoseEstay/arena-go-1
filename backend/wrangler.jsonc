@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "nestjs-workers-d1-template",
+  "name": "arena-go-api",
   // NestJS se compila con tsc (emitDecoratorMetadata) y Wrangler empaqueta el JS resultante.
   "main": "dist/index.js",
   "compatibility_date": "2026-12-10",
@@ -17,14 +17,14 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "nestjs-workers-d1-template",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "arena-go-db",
+      "database_id": "9a7c15fc-f2e6-48e6-b1df-0275501780ff",
       "migrations_dir": "migrations"
     }
   ],
 
   // pnpm wrangler r2 bucket create <nombre>
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "nestjs-workers-d1-template-files" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "arena-go-files" }],
 
   // Una sala de WebSocket por id (ej. un torneo)
   "durable_objects": {

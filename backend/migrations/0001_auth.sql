@@ -8,7 +8,7 @@ CREATE TABLE "user" (
   "email" TEXT NOT NULL UNIQUE,
   "emailVerified" INTEGER NOT NULL DEFAULT 0,
   "image" TEXT,
-  "role" TEXT NOT NULL DEFAULT 'USER',
+  "role" TEXT NOT NULL DEFAULT 'PLAYER',
   "createdAt" DATE NOT NULL,
   "updatedAt" DATE NOT NULL
 );

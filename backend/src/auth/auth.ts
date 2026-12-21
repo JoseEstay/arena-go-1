@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth';
 
 import type { Env } from '../env.js';
 
-export const USER_ROLES = ['USER', 'ADMIN'] as const;
+export const USER_ROLES = ['PLAYER', 'HOST', 'ADMIN'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 /**
@@ -20,7 +20,7 @@ export function createAuth(env: Env) {
     user: {
       additionalFields: {
         // input: false -> nadie puede asignarse un rol al registrarse
-        role: { type: 'string', defaultValue: 'USER', input: false },
+        role: { type: 'string', defaultValue: 'PLAYER', input: false },
       },
     },
     // Para compartir la sesión entre app.tudominio.cl y api.tudominio.cl:
