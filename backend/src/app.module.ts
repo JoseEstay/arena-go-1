@@ -4,7 +4,6 @@ import { CloudflareModule } from 'nestjs-cloudflare';
 
 import { AuthGuard } from './auth/auth.guard.js';
 import { HealthController } from './health/health.controller.js';
-import { ItemsModule } from './items/items.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
@@ -18,7 +17,6 @@ import { TournamentsModule } from './tournaments/tournaments.module.js';
     RealtimeModule,
     StorageModule,
     MailModule,
-    ItemsModule,
     TournamentsModule,
   ],
   controllers: [HealthController],
