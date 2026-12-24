@@ -66,6 +66,7 @@ curl -i -X POST http://localhost:8787/api/auth/sign-up/email \
 | `pnpm test` | Compila y corre Vitest dentro del runtime de Workers |
 | `pnpm typecheck` | Revisa tipos sin compilar |
 | `pnpm check` | Tipos + tests + deploy simulado (lo mismo que corre CI) |
+| `pnpm g:modulo <nombre>` | Crea `src/<nombre>/` con module, service y controller, y lo registra en `src/app.module.ts` |
 | `pnpm db:diff <nombre>` | Crea `migrations/000N_<nombre>.sql` comparando el schema con el del último commit |
 | `pnpm db:migrate:local` | Aplica migraciones a la D1 local |
 | `pnpm db:migrate:remote` | Aplica migraciones a la D1 real |
@@ -82,6 +83,14 @@ curl -i -X POST http://localhost:8787/api/auth/sign-up/email \
 Las tablas de better-auth (`user`, `session`, `account`, `verification`) están en `migrations/0001_auth.sql` y **no** en Prisma: las maneja better-auth. Desde Prisma solo guarda el `id` del usuario (por ejemplo `ownerId`).
 
 ## Crear un módulo nuevo
+
+```bash
+pnpm g:modulo registrations   # siempre con el nombre, y una sola vez por módulo
+```
+
+Corre `nest g mo`, `nest g s` y `nest g co` en orden (requiere el CLI de Nest: `pnpm add -g @nestjs/cli`). Después agrega a mano el constructor del controller y la carpeta `dto/`.
+
+No uses `nest g res`: instala `@nestjs/mapped-types`, y su `PartialType` pierde las validaciones en Workers. Los DTOs de actualización se escriben a mano con `@IsOptional()`.
 
 Copia `src/items/` como referencia:
 
