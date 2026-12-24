@@ -9,8 +9,8 @@
   "upload_source_maps": true,
 
   "vars": {
-    "FRONTEND_URL": "http://localhost:5173",
-    "BETTER_AUTH_URL": "http://localhost:8787"
+    "FRONTEND_URL": "https://arena-go-web.estayjose3.workers.dev",
+    "BETTER_AUTH_URL": "https://arena-go-api.estayjose3.workers.dev"
   },
 
   // pnpm wrangler d1 create <nombre>  -> pega aquí el database_id
