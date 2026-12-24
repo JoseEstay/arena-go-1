@@ -13,7 +13,7 @@ if (!name) {
 let from = '--from-empty';
 const previous = '.prisma-previous.prisma';
 try {
-  const content = execSync('git show HEAD:prisma/schema.prisma', { stdio: ['ignore', 'pipe', 'ignore'] });
+  const content = execSync('git show HEAD:./prisma/schema.prisma', { stdio: ['ignore', 'pipe', 'ignore'] });
   writeFileSync(previous, content);
   from = `--from-schema=${previous}`;
 } catch {
