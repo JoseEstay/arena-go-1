@@ -10,3 +10,4 @@ export class HealthController {
     return { status: 'ok', timestamp: new Date().toISOString() };
   }
 }
+// Para saber si el sistema o servidor esta arrbia
