@@ -10,7 +10,6 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TournamentsModule } from './tournaments/tournaments.module.js';
-import { TournamentsModule } from './tournaments/tournaments.module.js';
 
 @Module({
   imports: [
