@@ -1,0 +1,230 @@
+// Prisma 7 + Cloudflare D1
+// Las tablas de autenticación (user, session, account, verification) las administra
+// better-auth en migrations/0001_auth.sql. Aquí solo van las tablas del dominio.
+// Por eso ownerId y captainId son String sin @relation: guardan el id de "user".
+//
+// Prisma no genera CHECK, índices únicos parciales (WHERE) ni índices con lower():
+// van a mano en el SQL de la migración, después de `pnpm db:diff`.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "cloudflare"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ───────────── Enums (en D1 se guardan como TEXT) ─────────────
+
+enum Game {
+  LOL
+  VALORANT
+}
+
+enum BracketFormat {
+  SINGLE_ELIM
+  DOUBLE_ELIM
+}
+
+enum PaymentMode {
+  FREE
+  EXTERNAL
+  PROOF
+}
+
+enum TournamentStatus {
+  BORRADOR
+  ABIERTO
+  CERRADO
+  EN_CURSO
+  FINALIZADO
+  CANCELADO
+}
+
+enum RegistrationStatus {
+  EN_REVISION
+  APROBADO
+  RECHAZADO
+  CANCELADO
+}
+
+enum BracketSide {
+  WINNERS
+  LOSERS
+  GRAND_FINAL
+}
+
+enum Slot {
+  A
+  B
+}
+
+enum MatchStatus {
+  PENDIENTE
+  LISTO
+  FINALIZADO
+}
+
+// ───────────── Tablas ─────────────
+
+model Tournament {
+  id                   String           @id @default(uuid())
+  /// id de "user" (el HOST dueño del torneo)
+  ownerId              String           @map("owner_id")
+  name                 String
+  description          String?
+  game                 Game
+  format               BracketFormat
+  /// Solo aplica a DOUBLE_ELIM
+  grandFinalReset      Boolean          @default(false) @map("grand_final_reset")
+  /// 1 = individual, 5 = equipos
+  teamSize             Int              @map("team_size")
+  /// Suplentes permitidos por equipo
+  substitutes          Int              @default(0)
+  maxSlots             Int              @map("max_slots")
+  startsAt             DateTime?        @map("starts_at")
+  paymentMode          PaymentMode      @default(FREE) @map("payment_mode")
+  /// CLP sin decimales. 0 = gratis
+  entryFee             Int              @default(0) @map("entry_fee")
+  /// Texto JSON: { bank, accountType, accountNumber, holderName, rut, email }
+  bankDetails          String?          @map("bank_details")
+  prize                String?
+  /// null mientras está en BORRADOR
+  joinCode             String?          @map("join_code")
+  status               TournamentStatus @default(BORRADOR)
+  finalBracketImageKey String?          @map("final_bracket_image_key")
+  /// Sube con cada cambio y acompaña a cada evento en tiempo real
+  version              Int              @default(0)
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  registrations Registration[]
+  members       RegistrationMember[]
+  matches       Match[]
+
+  @@index([ownerId, status])
+  @@map("tournament")
+}
+
+model Registration {
+  id              String             @id @default(uuid())
+  tournamentId    String             @map("tournament_id")
+  /// id de "user" (quien inscribe)
+  captainId       String             @map("captain_id")
+  /// null en torneos individuales
+  teamName        String?            @map("team_name")
+  status          RegistrationStatus @default(EN_REVISION)
+  /// Ruta del comprobante en R2
+  paymentProofKey String?            @map("payment_proof_key")
+  rejectReason    String?            @map("reject_reason")
+  /// Posición en el bracket
+  seed            Int?
+  reviewedAt      DateTime?          @map("reviewed_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  tournament Tournament           @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  members    RegistrationMember[]
+  matchesAsA Match[]              @relation("MatchSlotA")
+  matchesAsB Match[]              @relation("MatchSlotB")
+  matchesWon Match[]              @relation("MatchWinner")
+  gamesWon   MatchGame[]
+
+  @@index([tournamentId, status, createdAt])
+  @@map("registration")
+}
+
+model RegistrationMember {
+  id             String  @id @default(uuid())
+  registrationId String  @map("registration_id")
+  /// Duplicado a propósito: permite que la base impida un Riot ID en dos equipos del torneo
+  tournamentId   String  @map("tournament_id")
+  /// Formato Nombre#TAG
+  riotId         String  @map("riot_id")
+  isSubstitute   Boolean @default(false) @map("is_substitute")
+
+  registration Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  tournament   Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+
+  @@map("registration_member")
+}
+
+model Match {
+  id               String      @id @default(uuid())
+  tournamentId     String      @map("tournament_id")
+  bracket          BracketSide
+  round            Int
+  position         Int
+  /// 1, 3 o 5
+  bestOf           Int         @default(1) @map("best_of")
+  slotAId          String?     @map("slot_a_id")
+  slotBId          String?     @map("slot_b_id")
+  /// Partidas o mapas ganados en la serie (opcional)
+  scoreA           Int?        @map("score_a")
+  scoreB           Int?        @map("score_b")
+  winnerId         String?     @map("winner_id")
+  isBye            Boolean     @default(false) @map("is_bye")
+  isWalkover       Boolean     @default(false) @map("is_walkover")
+  /// A qué partido y lado pasa el ganador
+  nextMatchId      String?     @map("next_match_id")
+  nextSlot         Slot?       @map("next_slot")
+  /// A qué partido y lado pasa el perdedor (solo doble eliminación)
+  loserNextMatchId String?     @map("loser_next_match_id")
+  loserNextSlot    Slot?       @map("loser_next_slot")
+  status           MatchStatus @default(PENDIENTE)
+  decidedAt        DateTime?   @map("decided_at")
+
+  tournament Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  slotA      Registration? @relation("MatchSlotA", fields: [slotAId], references: [id], onDelete: Restrict)
+  slotB      Registration? @relation("MatchSlotB", fields: [slotBId], references: [id], onDelete: Restrict)
+  winner     Registration? @relation("MatchWinner", fields: [winnerId], references: [id], onDelete: Restrict)
+
+  nextMatch      Match?  @relation("WinnerAdvances", fields: [nextMatchId], references: [id], onDelete: SetNull)
+  winnersFrom    Match[] @relation("WinnerAdvances")
+  loserNextMatch Match?  @relation("LoserAdvances", fields: [loserNextMatchId], references: [id], onDelete: SetNull)
+  losersFrom     Match[] @relation("LoserAdvances")
+
+  games MatchGame[]
+
+  @@unique([tournamentId, bracket, round, position])
+  @@index([tournamentId, status])
+  @@index([tournamentId, decidedAt])
+  @@map("match")
+}
+
+/// Detalle opcional de la serie: una fila por partida (LoL) o mapa (Valorant)
+model MatchGame {
+  id          String  @id @default(uuid())
+  matchId     String  @map("match_id")
+  gameNumber  Int     @map("game_number")
+  winnerId    String? @map("winner_id")
+  /// Solo Valorant
+  mapName     String? @map("map_name")
+  roundsA     Int?    @map("rounds_a")
+  roundsB     Int?    @map("rounds_b")
+  /// Solo LoL
+  durationMin Int?    @map("duration_min")
+
+  match  Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  winner Registration? @relation(fields: [winnerId], references: [id], onDelete: Restrict)
+
+  @@unique([matchId, gameNumber])
+  @@map("match_game")
+}
+
+/// Ejemplo del template. Se borra junto con src/items/ cuando ya no lo necesites.
+model Item {
+  id        String   @id @default(uuid())
+  title     String
+  done      Boolean  @default(false)
+  ownerId   String   @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([ownerId])
+  @@map("item")
+}
