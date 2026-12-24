@@ -30,9 +30,9 @@ enum BracketFormat {
   DOUBLE_ELIM
 }
 
+/// PROOF = transferencia con comprobante guardado en R2
 enum PaymentMode {
   FREE
-  EXTERNAL
   PROOF
 }
 
