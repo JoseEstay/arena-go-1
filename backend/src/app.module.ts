@@ -9,6 +9,8 @@ import { MailModule } from './mail/mail.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { TournamentsModule } from './tournaments/tournaments.module.js';
+import { TournamentsModule } from './tournaments/tournaments.module.js';
 
 @Module({
   imports: [
@@ -18,6 +20,7 @@ import { StorageModule } from './storage/storage.module.js';
     StorageModule,
     MailModule,
     ItemsModule,
+    TournamentsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
