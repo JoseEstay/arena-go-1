@@ -24,7 +24,7 @@
   ],
 
   // pnpm wrangler r2 bucket create <nombre>
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "arena-go-files" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "arena-go-recibos" }],
 
   // Una sala de WebSocket por id (ej. un torneo)
   "durable_objects": {
