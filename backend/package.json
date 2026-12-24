@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && vitest run",
     "test:watch": "vitest",
+    "g:modulo": "sh -c 'nest g mo $0 && nest g s $0 --no-spec && nest g co $0 --no-spec'",
     "db:diff": "node scripts/db-diff.js",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
