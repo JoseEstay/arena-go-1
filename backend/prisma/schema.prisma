@@ -215,16 +215,3 @@ model MatchGame {
   @@unique([matchId, gameNumber])
   @@map("match_game")
 }
-
-/// Ejemplo del template. Se borra junto con src/items/ cuando ya no lo necesites.
-model Item {
-  id        String   @id @default(uuid())
-  title     String
-  done      Boolean  @default(false)
-  ownerId   String   @map("owner_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([ownerId])
-  @@map("item")
-}

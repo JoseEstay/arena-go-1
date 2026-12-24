@@ -8,8 +8,8 @@ describe('Worker', () => {
     expect(await response.json()).toMatchObject({ status: 'ok' });
   });
 
-  it('GET /items exige sesión', async () => {
-    const response = await SELF.fetch('https://example.com/items');
+  it('GET /tournaments exige sesión', async () => {
+    const response = await SELF.fetch('https://example.com/tournaments');
     expect(response.status).toBe(401);
   });
 
