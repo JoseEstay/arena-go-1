@@ -10,7 +10,7 @@ Trae un módulo de ejemplo (`items`) con CRUD protegido por sesión, validación
 |---|---|---|
 | Framework | NestJS 12 (adaptador Express) vía `nestjs-cloudflare` | `src/runtime.ts`, `src/index.ts` |
 | Base de datos | Cloudflare D1 + Prisma 7 (`@prisma/adapter-d1`) | `prisma/schema.prisma`, `src/prisma/` |
-| Migraciones | SQL en `migrations/`, aplicadas con Wrangler | `migrations/`, `scripts/db-diff.mjs` |
+| Migraciones | SQL en `migrations/`, aplicadas con Wrangler | `migrations/`, `scripts/db-diff.js` |
 | Login | better-auth (email + contraseña, campo `role`) | `src/auth/` |
 | Tiempo real | Durable Objects con WebSocket hibernation | `src/realtime/` |
 | Archivos | R2 privado + URLs firmadas temporales | `src/storage/` |
