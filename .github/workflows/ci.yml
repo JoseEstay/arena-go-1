@@ -45,8 +45,8 @@ jobs:
 
   deploy:
     name: Deploy a Cloudflare
-    # Desactivado hasta la Fase 6 (issue #23). Para activarlo, borra "false &&".
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Solo corre al llegar cambios a main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
