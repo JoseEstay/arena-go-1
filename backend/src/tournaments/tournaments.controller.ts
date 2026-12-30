@@ -17,13 +17,20 @@ export class TournamentsController {
   }
 
   @Get()
-  findAll() {
-    return this.tournamentsService.findAll();
+  @Roles('HOST')
+  findAll(@CurrentUser() user: SessionUser) {
+    return this.tournamentsService.findAll(user.id);
+  }
+
+  @Get('by-code/:code')
+  findByCode(@Param('code') code: string) {
+    return this.tournamentsService.findByCode(code);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.tournamentsService.findOne(+id);
+  @Roles('HOST')
+  findOne(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+    return this.tournamentsService.findOne(id, user.id);
   }
 
   @Patch(':id')
