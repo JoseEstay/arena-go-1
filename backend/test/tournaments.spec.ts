@@ -55,7 +55,7 @@ async function crearTorneo(cookie: string) {
   return (await res.json()) as { id: string; joinCode: string };
 }
 
-/** Todavía no existe la ruta para abrir un torneo (#10): se cambia en la base de prueba. */
+/** Deja el torneo ABIERTO directo en la base, para los tests que no prueban ese paso. */
 const abrir = (id: string) =>
   DB.prepare(`UPDATE "tournament" SET "status" = 'ABIERTO' WHERE "id" = ?`).bind(id).run();
 
@@ -77,6 +77,84 @@ describe('ver torneos (/tournaments)', () => {
     expect((await leer(host, `/tournaments/${id}`)).status).toBe(200);
     expect((await leer(otroHost, `/tournaments/${id}`)).status).toBe(403);
     expect((await leer(host, '/tournaments/no-existe')).status).toBe(404);
+  });
+});
+
+describe('estados del torneo', () => {
+  const cambiar = (cookie: string, id: string, accion: 'open' | 'close' | 'cancel') =>
+    SELF.fetch(`${URL}/tournaments/${id}/${accion}`, {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    });
+
+  const editar = (cookie: string, id: string, body: object) =>
+    SELF.fetch(`${URL}/tournaments/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+
+  it('se abre, se cierra y se cancela, y cada cambio sube la versión', async () => {
+    const host = await registrar('HOST');
+    const { id } = await crearTorneo(host);
+
+    const abierto = await (await cambiar(host, id, 'open')).json();
+    expect(abierto).toMatchObject({ status: 'ABIERTO', version: 1 });
+
+    const cerrado = await (await cambiar(host, id, 'close')).json();
+    expect(cerrado).toMatchObject({ status: 'CERRADO', version: 2 });
+
+    const cancelado = await (await cambiar(host, id, 'cancel')).json();
+    expect(cancelado).toMatchObject({ status: 'CANCELADO', version: 3 });
+  });
+
+  it('un cambio de estado inválido responde 409', async () => {
+    const host = await registrar('HOST');
+    const { id } = await crearTorneo(host);
+
+    // En BORRADOR no se puede cerrar.
+    const res = await cambiar(host, id, 'close');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'INVALID_STATE' });
+
+    // Abierto no se puede abrir de nuevo, y cancelado no se puede cancelar de nuevo.
+    await cambiar(host, id, 'open');
+    expect((await cambiar(host, id, 'open')).status).toBe(409);
+    await cambiar(host, id, 'cancel');
+    expect((await cambiar(host, id, 'cancel')).status).toBe(409);
+  });
+
+  it('otro HOST no puede editarlo ni cambiar su estado', async () => {
+    const host = await registrar('HOST');
+    const otroHost = await registrar('HOST');
+    const { id } = await crearTorneo(host);
+
+    expect((await editar(otroHost, id, { name: 'Robado' })).status).toBe(403);
+    expect((await cambiar(otroHost, id, 'open')).status).toBe(403);
+    expect((await cambiar(otroHost, id, 'close')).status).toBe(403);
+    expect((await cambiar(otroHost, id, 'cancel')).status).toBe(403);
+  });
+
+  it('se edita hasta que se cierran las inscripciones', async () => {
+    const host = await registrar('HOST');
+    const { id } = await crearTorneo(host);
+
+    const editado = await (await editar(host, id, { name: 'Copa Iquique' })).json();
+    expect(editado).toMatchObject({ name: 'Copa Iquique', maxSlots: 8, version: 1 });
+
+    await cambiar(host, id, 'open');
+    expect((await editar(host, id, { maxSlots: 16 })).status).toBe(200);
+
+    await cambiar(host, id, 'close');
+    expect((await editar(host, id, { maxSlots: 32 })).status).toBe(409);
+  });
+
+  it('el estado no se puede cambiar editando', async () => {
+    const host = await registrar('HOST');
+    const { id } = await crearTorneo(host);
+
+    const res = await editar(host, id, { status: 'FINALIZADO' });
+    expect(res.status).toBe(400);
   });
 });
 

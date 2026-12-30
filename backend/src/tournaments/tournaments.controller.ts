@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param } from '@nestjs/common';
 
 import type { SessionUser } from '../auth/auth.js';
 import { CurrentUser, Roles } from '../auth/decorators.js';
@@ -33,13 +33,27 @@ export class TournamentsController {
     return this.tournamentsService.findOne(id, user.id);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateTournamentDto: UpdateTournamentDto) {
-    return this.tournamentsService.update(+id, updateTournamentDto);
+  @Post(':id/open')
+  @Roles('HOST')
+  open(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+    return this.tournamentsService.open(id, user.id);
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.tournamentsService.remove(+id);
+  @Post(':id/close')
+  @Roles('HOST')
+  close(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+    return this.tournamentsService.close(id, user.id);
+  }
+
+  @Patch(':id')
+  @Roles('HOST')
+  update(@Param('id') id: string, @CurrentUser() user: SessionUser, @Body() dto: UpdateTournamentDto) {
+    return this.tournamentsService.update(id, user.id, dto);
+  }
+
+  @Post(':id/cancel')
+  @Roles('HOST')
+  cancel(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+    return this.tournamentsService.cancel(id, user.id);
   }
 }
