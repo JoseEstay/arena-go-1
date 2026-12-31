@@ -13,7 +13,7 @@ export class UpdateTournamentDto {
   @IsOptional() @Type(() => Date) @IsDate()
   startsAt?: Date;
 
-  @IsOptional() @IsString()
+  @IsOptional() @IsString() @MaxLength(200)
   prize?: string;
 
   @ValidateIf((_, valor) => valor !== undefined)

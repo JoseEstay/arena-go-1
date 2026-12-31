@@ -15,6 +15,7 @@ Trae un módulo de ejemplo (`items`) con CRUD protegido por sesión, validación
 | Tiempo real | Durable Objects con WebSocket hibernation | `src/realtime/` |
 | Archivos | R2 privado + URLs firmadas temporales | `src/storage/` |
 | Correo | Resend (se salta si no hay API key) | `src/mail/` |
+| Límite de intentos | Rate Limiting de Cloudflare (binding `ratelimits`, sirve en `.workers.dev`) | `wrangler.jsonc`, `src/index.ts` |
 | Logs | Logger de Nest en JSON → Workers Logs, con datos sensibles ocultos | `src/common/` |
 | Tests | Vitest + `@cloudflare/vitest-plugin` | `test/` |
 | CI/CD | GitHub Actions: tipos → tests → dry-run → deploy | `.github/workflows/ci.yml` |
@@ -105,12 +106,18 @@ Copia `src/items/` como referencia:
 El cliente se conecta con su cookie de sesión:
 
 ```js
-const ws = new WebSocket('ws://localhost:8787/live?room=user:<id>');
+const ws = new WebSocket('ws://localhost:8787/live?room=torneo:<id>');
 ws.onmessage = (e) => console.log(JSON.parse(e.data));
 ws.send(JSON.stringify({ event: 'ping', data: 'hola' }));  // responde { event: 'pong' }
 ```
 
-Cada sala es un Durable Object. Sin sesión responde 401; sin `room`, 400. Si una sala debe ser privada, revisa permisos en `src/index.ts` antes de reenviar al Durable Object.
+Cada sala es un Durable Object. Sin sesión responde 401; sin `room`, 400; si el torneo no existe o es un BORRADOR ajeno, 404. El permiso se revisa en `src/index.ts`: si agregas otro tipo de sala, agrega ahí su regla.
+
+## Correo y confirmación de cuentas
+
+Con `RESEND_API_KEY` definida, quien crea una cuenta recibe un correo y debe confirmarlo antes de inscribirse en un torneo (`EMAIL_NOT_VERIFIED`). Sin la clave no se envía ni se exige nada.
+
+Antes de definirla en producción, verifica en Resend el dominio del remitente (`src/mail/send-mail.ts`): si los correos no salen, nadie nuevo podrá inscribirse.
 
 ## Archivos (R2)
 

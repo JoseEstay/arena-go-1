@@ -23,6 +23,14 @@
     }
   ],
 
+  // Límites de peticiones. El namespace_id es un número que no se repite en tu cuenta.
+  "ratelimits": [
+    // Por IP: entrar, crear cuenta y todo otro POST a /api/auth
+    { "name": "AUTH_LIMIT", "namespace_id": "417001", "simple": { "limit": 20, "period": 60 } },
+    // Por destinatario: correo para confirmar la cuenta
+    { "name": "MAIL_LIMIT", "namespace_id": "417002", "simple": { "limit": 1, "period": 60 } }
+  ],
+
   // pnpm wrangler r2 bucket create <nombre>
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "arena-go-recibos" }],
 

@@ -11,7 +11,8 @@ async function registrar(rol: 'PLAYER' | 'HOST'): Promise<string> {
 
   const res = await SELF.fetch(`${URL}/api/auth/sign-up/email`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // Otra IP cada vez: si no, el límite de intentos frena a los tests.
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': crypto.randomUUID() },
     body: JSON.stringify({ name: rol, email, password: 'clave-segura-123' }),
   });
   expect(res.status).toBe(200);
@@ -28,29 +29,34 @@ async function registrar(rol: 'PLAYER' | 'HOST'): Promise<string> {
 const leer = (cookie: string, ruta: string) =>
   SELF.fetch(`${URL}${ruta}`, { headers: { Cookie: cookie } });
 
-/** Crea un torneo pagado y lo devuelve. Nace en BORRADOR. */
-async function crearTorneo(cookie: string) {
-  const res = await SELF.fetch(`${URL}/tournaments`, {
+const PAGADO = {
+  name: 'Copa Hospicio',
+  game: 'VALORANT',
+  format: 'SINGLE_ELIM',
+  teamSize: 5,
+  maxSlots: 8,
+  paymentMode: 'PROOF',
+  entryFee: 5000,
+  bankDetails: {
+    bank: 'BancoEstado',
+    accountType: 'CuentaRUT',
+    accountNumber: '12345678',
+    holderName: 'Juan Pérez',
+    rut: '12.345.678-5',
+    email: 'pagos@mail.com',
+  },
+};
+
+const crear = (cookie: string, body: object) =>
+  SELF.fetch(`${URL}/tournaments`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({
-      name: 'Copa Hospicio',
-      game: 'VALORANT',
-      format: 'SINGLE_ELIM',
-      teamSize: 5,
-      maxSlots: 8,
-      paymentMode: 'PROOF',
-      entryFee: 5000,
-      bankDetails: {
-        bank: 'BancoEstado',
-        accountType: 'CuentaRUT',
-        accountNumber: '12345678',
-        holderName: 'Juan Pérez',
-        rut: '12.345.678-5',
-        email: 'pagos@mail.com',
-      },
-    }),
+    body: JSON.stringify(body),
   });
+
+/** Crea un torneo pagado y lo devuelve. Nace en BORRADOR. */
+async function crearTorneo(cookie: string) {
+  const res = await crear(cookie, PAGADO);
   expect(res.status).toBe(201);
   return (await res.json()) as { id: string; joinCode: string };
 }
@@ -77,6 +83,32 @@ describe('ver torneos (/tournaments)', () => {
     expect((await leer(host, `/tournaments/${id}`)).status).toBe(200);
     expect((await leer(otroHost, `/tournaments/${id}`)).status).toBe(403);
     expect((await leer(host, '/tournaments/no-existe')).status).toBe(404);
+  });
+});
+
+describe('crear torneo: datos inválidos', () => {
+  it('ningún campo en null o demasiado grande llega a la base', async () => {
+    const host = await registrar('HOST');
+    const largo = 'x'.repeat(5000);
+    const { bankDetails } = PAGADO;
+
+    // Estos aceptan null: quedan vacíos.
+    const opcionales = { description: null, startsAt: null, prize: null };
+    expect((await crear(host, { ...PAGADO, ...opcionales })).status).toBe(201);
+
+    const malos: object[] = [
+      ...[...Object.keys(PAGADO), 'substitutes', 'grandFinalReset'].map((campo) => ({ [campo]: null })),
+      { substitutes: 3 },
+      { entryFee: 1_000_001 },
+      { prize: largo },
+      { description: largo },
+      { bankDetails: [bankDetails] },
+      ...Object.keys(bankDetails).map((campo) => ({ bankDetails: { ...bankDetails, [campo]: largo } })),
+    ];
+    for (const malo of malos) {
+      const res = await crear(host, { ...PAGADO, ...malo });
+      expect(res.status, JSON.stringify(malo).slice(0, 80)).toBe(400);
+    }
   });
 });
 
