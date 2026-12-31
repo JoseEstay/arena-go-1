@@ -8,6 +8,11 @@ describe('Worker', () => {
     expect(await response.json()).toMatchObject({ status: 'ok' });
   });
 
+  it('no revela el framework (sin cabecera x-powered-by)', async () => {
+    const response = await SELF.fetch('https://example.com/health');
+    expect(response.headers.has('x-powered-by')).toBe(false);
+  });
+
   it('GET /tournaments exige sesión', async () => {
     const response = await SELF.fetch('https://example.com/tournaments');
     expect(response.status).toBe(401);

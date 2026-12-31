@@ -17,6 +17,9 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { logger: new JsonLogger() });
   const { FRONTEND_URL } = env as unknown as Env;
 
+  // No revelar el framework en las respuestas.
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
+
   app.enableCors({ origin: [FRONTEND_URL], credentials: true });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
