@@ -51,7 +51,7 @@ export class TournamentsService {
   }
 
   async findOne(id: string, ownerId: string) {
-    const torneo = await this.prisma.tournament.findUnique({
+    const torneo = await this.prisma.tournament.findFirst({
       where: { id },
       include: { registrations: { include: { members: true } } },
     });
