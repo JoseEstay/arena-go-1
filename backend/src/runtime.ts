@@ -7,6 +7,7 @@ import { createWorker } from 'nestjs-cloudflare';
 import { CloudflareWebSocketAdapter } from 'nestjs-cloudflare/websockets';
 
 import { AppModule } from './app.module.js';
+import { ErrorFilter } from './common/error.filter.js';
 import { JsonLogger } from './common/json-logger.js';
 import type { Env } from './env.js';
 
@@ -20,6 +21,8 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  // Todos los errores salen con el mismo formato: { statusCode, code, message, details? }
+  app.useGlobalFilters(new ErrorFilter());
   app.useWebSocketAdapter(adapter);
   return app;
 }

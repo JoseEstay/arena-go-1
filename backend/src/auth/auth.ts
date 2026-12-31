@@ -21,6 +21,8 @@ export function createAuth(env: Env) {
       additionalFields: {
         // input: false -> nadie puede asignarse un rol al registrarse
         role: { type: 'string', defaultValue: 'PLAYER', input: false },
+        riotId: { type: 'string', required: false, input: false },
+
       },
     },
     // Para compartir la sesión entre app.tudominio.cl y api.tudominio.cl:
