@@ -30,7 +30,7 @@ export class MeService {
       throw error;
     }
 
-    const [perfil] = await this.prisma.$queryRaw<unknown[]>`
+    const [perfil] = await this.prisma.$queryRaw<object[]>`
       SELECT "id", "name", "email", "role", "riotId"
       FROM "user"
       WHERE "id" = ${userId}`;

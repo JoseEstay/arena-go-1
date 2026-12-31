@@ -1,10 +1,11 @@
-import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+
+import { EsRiotId, Limpio } from '../../common/texto.js';
 
 export class UpdateMeDto {
-    @IsOptional() @IsString() @IsNotEmpty() @MaxLength(60)
+    @Limpio() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(60)
     name?: string;
 
-    @IsOptional()
-    @Matches(/^[^#]{3,16}#[\p{L}\p{N}]{3,5}$/u, { message: 'riotId debe tener el formato Nombre#TAG' })
+    @IsOptional() @EsRiotId()
     riotId?: string;
 }

@@ -7,7 +7,12 @@ const { DB } = env as unknown as { DB: D1Database };
 const enviar = (cookie: string, metodo: 'POST' | 'PATCH', ruta: string, body: object = {}) =>
   SELF.fetch(`${URL}${ruta}`, {
     method: metodo,
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: cookie,
+      // Otra IP cada vez: si no, el límite de intentos frena a los tests.
+      'CF-Connecting-IP': crypto.randomUUID(),
+    },
     body: JSON.stringify(body),
   });
 
@@ -31,9 +36,9 @@ async function registrar(): Promise<{ cookie: string; email: string }> {
 let numero = 0;
 
 /** Un jugador con su Riot ID listo para inscribirse. */
-async function crearJugador(): Promise<string> {
+async function crearJugador(riotId = `Jugador${++numero}#LAS`): Promise<string> {
   const { cookie } = await registrar();
-  const res = await enviar(cookie, 'PATCH', '/me', { riotId: `Jugador${++numero}#LAS` });
+  const res = await enviar(cookie, 'PATCH', '/me', { riotId });
   expect(res.status).toBe(200);
   return cookie;
 }
@@ -131,7 +136,7 @@ describe('inscripción por equipo', () => {
   it('un equipo completo queda inscrito con sus integrantes', async () => {
     const { id } = await crearTorneo({ teamSize: 5, substitutes: 1 });
 
-    const res = await inscribir(await crearJugador(), id, {
+    const res = await inscribir(await crearJugador('Alfa1#LAS'), id, {
       teamName: 'Los Halcones',
       members: [...cinco('Alfa'), { riotId: 'Suplente#LAS', isSubstitute: true }],
     });
@@ -161,11 +166,11 @@ describe('inscripción por equipo', () => {
 
   it('si un jugador ya está en otro equipo, no queda nada guardado a medias', async () => {
     const { id } = await crearTorneo({ teamSize: 5 });
-    await inscribir(await crearJugador(), id, { teamName: 'Gama', members: cinco('Gama') });
+    await inscribir(await crearJugador('Gama1#LAS'), id, { teamName: 'Gama', members: cinco('Gama') });
 
-    const res = await inscribir(await crearJugador(), id, {
+    const res = await inscribir(await crearJugador('Delta1#LAS'), id, {
       teamName: 'Delta',
-      members: [...cinco('Delta').slice(0, 4), { riotId: 'Gama1#LAS' }],
+      members: [...cinco('Delta').slice(0, 4), { riotId: 'Gama2#LAS' }],
     });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'RIOT_ID_IN_USE' });
@@ -173,5 +178,135 @@ describe('inscripción por equipo', () => {
     // Solo está Gama: de Delta no quedó ni la inscripción.
     expect(await contar(id, 'APROBADO')).toBe(1);
     expect(await contar(id, 'EN_REVISION')).toBe(0);
+  });
+
+  it('el capitán no puede inscribir a un equipo en el que no está', async () => {
+    const { id } = await crearTorneo({ teamSize: 5 });
+
+    const res = await inscribir(await crearJugador(), id, { teamName: 'Ajeno', members: cinco('Ajeno') });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: 'CAPTAIN_NOT_IN_TEAM' });
+  });
+
+  it('un espacio o un carácter invisible no hace pasar un Riot ID por otro', async () => {
+    const { id } = await crearTorneo({ teamSize: 5 });
+    await inscribir(await crearJugador('Beta1#LAS'), id, { teamName: 'Beta', members: cinco('Beta') });
+
+    const res = await inscribir(await crearJugador('Eta1#LAS'), id, {
+      teamName: 'Eta',
+      members: [...cinco('Eta').slice(0, 4), { riotId: '\u2066Beta2\u200b #LAS\u2069' }],
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'RIOT_ID_IN_USE' });
+
+    const mismoNombre = await inscribir(await crearJugador('Zeta1#LAS'), id, {
+      teamName: ' Beta\u200b ',
+      members: cinco('Zeta'),
+    });
+    expect(await mismoNombre.json()).toMatchObject({ code: 'TEAM_NAME_TAKEN' });
+  });
+});
+
+describe('anular una inscripción (HOST)', () => {
+  const anular = (cookie: string, id: string, body: object = { reason: 'No es su equipo' }) =>
+    enviar(cookie, 'POST', `/registrations/${id}/cancel`, body);
+  const idDe = async (res: Response) => ((await res.json()) as { id: string }).id;
+
+  it('libera los Riot ID, y quien fue anulado no vuelve a entrar', async () => {
+    const { id, host } = await crearTorneo({ teamSize: 5 });
+    const impostor = await crearJugador('Falso1#LAS');
+    const members = [{ riotId: 'Falso1#LAS' }, ...cinco('Real').slice(0, 4)];
+    const inscripcion = await idDe(await inscribir(impostor, id, { teamName: 'Falso', members }));
+
+    // Los jugadores de verdad están bloqueados hasta que el HOST lo anula.
+    const real = await crearJugador('Real1#LAS');
+    const equipo = { teamName: 'Real', members: cinco('Real') };
+    expect((await inscribir(real, id, equipo)).status).toBe(409);
+
+    const res = await anular(host, inscripcion);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      status: 'CANCELADO',
+      rejectReason: 'No es su equipo',
+      members: [],
+    });
+    expect((await inscribir(real, id, equipo)).status).toBe(201);
+
+    const otraVez = await inscribir(impostor, id, { teamName: 'Falso', members });
+    expect(otraVez.status).toBe(403);
+    expect(await otraVez.json()).toMatchObject({ code: 'REMOVED_BY_HOST' });
+  });
+
+  it('el cupo pasa al primero de la lista de espera', async () => {
+    const { id, host } = await crearTorneo({ maxSlots: 2 });
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push(await idDe(await inscribir(await crearJugador(), id)));
+
+    await anular(host, ids[0]);
+
+    const { results } = await DB.prepare(
+      'SELECT "status" FROM "registration" WHERE "tournament_id" = ? ORDER BY "created_at", "rowid"',
+    )
+      .bind(id)
+      .all<{ status: string }>();
+    expect(results.map((r) => r.status)).toEqual(['CANCELADO', 'APROBADO', 'APROBADO', 'EN_REVISION']);
+  });
+
+  it('en un torneo pagado nadie sube solo: falta revisar su pago', async () => {
+    const { id, host } = await crearTorneo({
+      paymentMode: 'PROOF',
+      entryFee: 5000,
+      bankDetails: {
+        bank: 'BancoEstado',
+        accountType: 'CuentaRUT',
+        accountNumber: '12345678',
+        holderName: 'Juan Pérez',
+        rut: '12.345.678-5',
+        email: 'pagos@mail.com',
+      },
+    });
+    const primera = await idDe(await inscribir(await crearJugador(), id));
+    await inscribir(await crearJugador(), id);
+
+    expect((await anular(host, primera)).status).toBe(201);
+    expect(await contar(id, 'APROBADO')).toBe(0);
+    expect(await contar(id, 'EN_REVISION')).toBe(1);
+  });
+
+  it('solo el dueño, con un motivo y mientras el torneo está abierto', async () => {
+    const { id, host } = await crearTorneo();
+    const { host: otroHost } = await crearTorneo();
+    const jugador = await crearJugador();
+    const inscripcion = await idDe(await inscribir(jugador, id));
+
+    expect((await anular(jugador, inscripcion)).status).toBe(403);
+    expect((await anular(otroHost, inscripcion)).status).toBe(403);
+    expect((await anular(host, 'no-existe')).status).toBe(404);
+    expect((await anular(host, inscripcion, {})).status).toBe(400);
+
+    await enviar(host, 'POST', `/tournaments/${id}/close`);
+    expect((await anular(host, inscripcion)).status).toBe(409);
+    expect(await contar(id, 'APROBADO')).toBe(1);
+    const { total } = (await DB.prepare(
+      'SELECT COUNT(*) AS "total" FROM "registration_member" WHERE "registration_id" = ?',
+    )
+      .bind(inscripcion)
+      .first<{ total: number }>())!;
+    expect(total).toBe(1);
+  });
+});
+
+describe('cupos', () => {
+  it('no se pueden bajar de las inscripciones aprobadas', async () => {
+    const { id, host } = await crearTorneo({ maxSlots: 8 });
+    for (let i = 0; i < 3; i++) await inscribir(await crearJugador(), id);
+
+    const res = await enviar(host, 'PATCH', `/tournaments/${id}`, { name: 'Otro', maxSlots: 2 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'SLOTS_BELOW_APPROVED' });
+
+    // Bajar justo hasta los aprobados sí se puede.
+    const justo = await enviar(host, 'PATCH', `/tournaments/${id}`, { maxSlots: 3 });
+    expect(await justo.json()).toMatchObject({ name: 'Copa Hospicio', maxSlots: 3 });
   });
 });
