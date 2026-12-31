@@ -9,6 +9,8 @@ export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
   ROOMS: DurableObjectNamespace<RoomDurableObject>;
+  AUTH_LIMIT: RateLimit;
+  MAIL_LIMIT: RateLimit;
 
   // Variables (vars en wrangler.jsonc)
   FRONTEND_URL: string;

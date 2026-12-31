@@ -131,9 +131,26 @@ export class TournamentsService {
       });
     }
 
+    const { maxSlots, ...datos } = dto;
+
+    if (maxSlots !== undefined) {
+      // En una sola sentencia: no baja de los aprobados aunque justo entre otra inscripción.
+      const cambios = await this.prisma.$executeRaw`
+        UPDATE "tournament" SET "max_slots" = ${maxSlots}
+        WHERE "id" = ${id}
+          AND (SELECT COUNT(*) FROM "registration"
+               WHERE "tournament_id" = ${id} AND "status" = 'APROBADO') <= ${maxSlots}`;
+      if (cambios === 0) {
+        throw new ConflictException({
+          code: 'SLOTS_BELOW_APPROVED',
+          message: 'Hay más inscripciones aprobadas que esos cupos',
+        });
+      }
+    }
+
     return this.prisma.tournament.update({
       where: { id },
-      data: { ...dto, version: { increment: 1 } },
+      data: { ...datos, version: { increment: 1 } },
     });
   }
 

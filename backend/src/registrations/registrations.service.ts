@@ -1,13 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { InjectBinding } from 'nestjs-cloudflare';
+import { CLOUDFLARE_ENV } from 'nestjs-cloudflare';
 
-import type { SessionUser } from '../auth/auth.js';
+import { mustVerifyEmail, type SessionUser } from '../auth/auth.js';
 import type { Env } from '../env.js';
 import type { Tournament } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,7 +21,7 @@ type Equipo = { teamName: string | null; members: { riotId: string; isSubstitute
 export class RegistrationsService {
   constructor(
     private readonly prisma: PrismaService,
-    @InjectBinding<Env>('DB') private readonly db: unknown,
+    @Inject(CLOUDFLARE_ENV) private readonly env: Env,
   ) {}
 
   async create(tournamentId: string, user: SessionUser, dto: CreateRegistrationDto) {
@@ -36,7 +38,13 @@ export class RegistrationsService {
       });
     }
 
-    // 2. El jugador tiene Riot ID
+    // 2. El jugador confirmó su correo y tiene Riot ID
+    if (mustVerifyEmail(this.env, user)) {
+      throw new UnprocessableEntityException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Confirma tu correo antes de inscribirte',
+      });
+    }
     if (!user.riotId) {
       throw new UnprocessableEntityException({
         code: 'RIOT_ID_REQUIRED',
@@ -44,10 +52,21 @@ export class RegistrationsService {
       });
     }
 
-    // 3. El equipo está completo
+    // 3. El HOST no lo sacó antes de este torneo
+    const expulsado = await this.prisma.registration.findFirst({
+      where: { tournamentId, captainId: user.id, status: 'CANCELADO', rejectReason: { not: null } },
+    });
+    if (expulsado) {
+      throw new ForbiddenException({
+        code: 'REMOVED_BY_HOST',
+        message: 'El organizador anuló tu inscripción en este torneo',
+      });
+    }
+
+    // 4. El equipo está completo
     const equipo = this.armarEquipo(torneo, user.riotId, dto);
 
-    // 4. Se guarda todo junto
+    // 5. Se guarda todo junto
     const id = crypto.randomUUID();
     await this.guardar(id, torneo, user.id, equipo);
 
@@ -85,12 +104,72 @@ export class RegistrationsService {
       });
     }
 
+    // Nadie inscribe a un equipo ajeno: ocuparía los Riot ID de otros jugadores.
+    if (!distintos.has(riotId.toLowerCase())) {
+      throw new UnprocessableEntityException({
+        code: 'CAPTAIN_NOT_IN_TEAM',
+        message: 'Tu Riot ID tiene que estar en el equipo',
+      });
+    }
+
     return { teamName: dto.teamName, members };
+  }
+
+  /**
+   * El HOST saca una inscripción: libera su cupo y los Riot ID de sus integrantes.
+   * En un torneo gratis, ese cupo pasa al primero de la lista de espera.
+   */
+  async cancel(id: string, ownerId: string, reason: string) {
+    const inscripcion = await this.prisma.registration.findFirst({
+      where: { id },
+      include: { tournament: true },
+    });
+
+    if (!inscripcion) throw new NotFoundException('Inscripción no encontrada');
+    const torneo = inscripcion.tournament;
+    if (torneo.ownerId !== ownerId) throw new ForbiddenException('Este torneo no es tuyo');
+
+    const ahora = new Date().toISOString();
+    const [anulada] = await this.env.DB.batch([
+      this.env.DB.prepare(
+        `UPDATE "registration"
+         SET "status" = 'CANCELADO', "reject_reason" = ?1, "reviewed_at" = ?2, "updated_at" = ?2
+         WHERE "id" = ?3 AND "status" <> 'CANCELADO'
+           AND (SELECT "status" FROM "tournament" WHERE "id" = ?4) = 'ABIERTO'`,
+      ).bind(reason, ahora, id, torneo.id),
+      // Si la anterior no cambió nada, esta tampoco: la inscripción sigue sin estar CANCELADO.
+      this.env.DB.prepare(
+        `DELETE FROM "registration_member"
+         WHERE "registration_id" = ?1
+           AND (SELECT "status" FROM "registration" WHERE "id" = ?1) = 'CANCELADO'`,
+      ).bind(id),
+      this.env.DB.prepare(
+        `UPDATE "registration"
+         SET "status" = 'APROBADO', "reviewed_at" = ?1, "updated_at" = ?1
+         WHERE "id" = (SELECT "id" FROM "registration"
+                       WHERE "tournament_id" = ?2 AND "status" = 'EN_REVISION'
+                       ORDER BY "created_at", "id" LIMIT 1)
+           AND (SELECT "status" FROM "tournament" WHERE "id" = ?2) = 'ABIERTO'
+           AND (SELECT "payment_mode" FROM "tournament" WHERE "id" = ?2) = 'FREE'
+           AND (SELECT COUNT(*) FROM "registration"
+                WHERE "tournament_id" = ?2 AND "status" = 'APROBADO')
+             < (SELECT "max_slots" FROM "tournament" WHERE "id" = ?2)`,
+      ).bind(ahora, torneo.id),
+    ]);
+
+    if (anulada.meta.changes === 0) {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede anular una inscripción activa mientras el torneo está abierto',
+      });
+    }
+
+    return this.prisma.registration.findFirst({ where: { id }, include: { members: true } });
   }
 
   /** Guarda la inscripción, sus integrantes y el cupo en un solo lote: todo o nada. */
   private async guardar(id: string, torneo: Tournament, captainId: string, equipo: Equipo) {
-    const db = this.db as D1Database;
+    const db = this.env.DB;
     const ahora = new Date().toISOString();
 
     // La inscripción

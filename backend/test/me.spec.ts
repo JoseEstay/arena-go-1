@@ -7,7 +7,8 @@ const URL = 'https://example.com';
 async function registrar(nombre: string): Promise<string> {
   const res = await SELF.fetch(`${URL}/api/auth/sign-up/email`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // Otra IP cada vez: si no, el límite de intentos frena a los tests.
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': crypto.randomUUID() },
     body: JSON.stringify({
       name: nombre,
       email: `${nombre}@mail.com`,
@@ -69,5 +70,18 @@ describe('perfil (/me)', () => {
     const res = await editar(segundo, { riotId: 'repetido#las' });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'RIOT_ID_IN_USE' });
+  });
+
+  it('guarda el Riot ID sin espacios de más ni caracteres invisibles', async () => {
+    const primero = await registrar('limpio');
+    const segundo = await registrar('sucio');
+
+    // Así llega al copiarlo desde el cliente del juego.
+    const res = await editar(primero, { riotId: ' \u2066Hide  on\u200b bush #KR1\u2069 ' });
+    expect(await res.json()).toMatchObject({ riotId: 'Hide on bush#KR1' });
+
+    expect((await editar(segundo, { riotId: 'Hide on bush\u3164#KR1' })).status).toBe(409);
+    expect((await editar(segundo, { riotId: '     #LAS' })).status).toBe(400);
+    expect((await editar(segundo, { name: ' \u200b ' })).status).toBe(400);
   });
 });
