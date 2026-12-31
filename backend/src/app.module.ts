@@ -10,6 +10,7 @@ import { RealtimeModule } from './realtime/realtime.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TournamentsModule } from './tournaments/tournaments.module.js';
 import { MeModule } from './me/me.module.js';
+import { RegistrationsModule } from './registrations/registrations.module.js';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { MeModule } from './me/me.module.js';
     MailModule,
     TournamentsModule,
     MeModule,
+    RegistrationsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
