@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { Prisma } from '../generated/prisma/client.js';
 import { BracketFormat, PaymentMode } from '../generated/prisma/enums.js';
@@ -43,19 +43,113 @@ export class TournamentsService {
     }
   }
 
-  findAll() {
-    return `This action returns all tournaments`;
+  findAll(ownerId: string) {
+    return this.prisma.tournament.findMany({
+      where: { ownerId },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} tournament`;
+  async findOne(id: string, ownerId: string) {
+    const torneo = await this.prisma.tournament.findFirst({
+      where: { id },
+      include: { registrations: { include: { members: true } } },
+    });
+
+    if (!torneo) throw new NotFoundException('Torneo no encontrado');
+    if (torneo.ownerId !== ownerId) throw new ForbiddenException('Este torneo no es tuyo');
+
+    return torneo;
   }
 
-  update(id: number, updateTournamentDto: UpdateTournamentDto) {
-    return `This action updates a #${id} tournament`;
+  /** Ficha para el jugador: sin datos bancarios y sin torneos en borrador. */
+  async findByCode(code: string) {
+    const torneo = await this.prisma.tournament.findFirst({
+      where: { joinCode: code.toUpperCase(), status: { not: 'BORRADOR' } },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        game: true,
+        format: true,
+        grandFinalReset: true,
+        teamSize: true,
+        substitutes: true,
+        maxSlots: true,
+        startsAt: true,
+        paymentMode: true,
+        entryFee: true,
+        prize: true,
+        status: true,
+      },
+    });
+
+    if (!torneo) throw new NotFoundException('Código inválido');
+
+    return torneo;
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} tournament`;
+  async open(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'BORRADOR') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede abrir un torneo en borrador',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'ABIERTO', version: { increment: 1 } },
+    });
+  }
+
+  async close(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'ABIERTO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede cerrar un torneo abierto',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'CERRADO', version: { increment: 1 } },
+    });
+  }
+
+  async update(id: string, ownerId: string, dto: UpdateTournamentDto) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'BORRADOR' && torneo.status !== 'ABIERTO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Este torneo ya no se puede editar',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { ...dto, version: { increment: 1 } },
+    });
+  }
+
+  async cancel(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status === 'FINALIZADO' || torneo.status === 'CANCELADO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Este torneo ya no se puede cancelar',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'CANCELADO', version: { increment: 1 } },
+    });
   }
 }
