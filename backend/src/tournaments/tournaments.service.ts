@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { Prisma } from '../generated/prisma/client.js';
 import { BracketFormat, PaymentMode } from '../generated/prisma/enums.js';
@@ -89,11 +89,67 @@ export class TournamentsService {
     return torneo;
   }
 
-  update(id: number, updateTournamentDto: UpdateTournamentDto) {
-    return `This action updates a #${id} tournament`;
+  async open(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'BORRADOR') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede abrir un torneo en borrador',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'ABIERTO', version: { increment: 1 } },
+    });
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} tournament`;
+  async close(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'ABIERTO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Solo se puede cerrar un torneo abierto',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'CERRADO', version: { increment: 1 } },
+    });
+  }
+
+  async update(id: string, ownerId: string, dto: UpdateTournamentDto) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status !== 'BORRADOR' && torneo.status !== 'ABIERTO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Este torneo ya no se puede editar',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { ...dto, version: { increment: 1 } },
+    });
+  }
+
+  async cancel(id: string, ownerId: string) {
+    const torneo = await this.findOne(id, ownerId);
+
+    if (torneo.status === 'FINALIZADO' || torneo.status === 'CANCELADO') {
+      throw new ConflictException({
+        code: 'INVALID_STATE',
+        message: 'Este torneo ya no se puede cancelar',
+      });
+    }
+
+    return this.prisma.tournament.update({
+      where: { id },
+      data: { status: 'CANCELADO', version: { increment: 1 } },
+    });
   }
 }
